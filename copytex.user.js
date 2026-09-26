@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CopyTeX
 // @namespace    copytex
-// @version      0.5.3
+// @version      0.5.4
 // @description  复制网页上的 TeX
 // @match        http://*/*
 // @match        https://*/*
@@ -131,6 +131,22 @@
   const annotation = 'annotation[encoding="application/x-tex"], annotation[encoding="application/x-latex"]';
   const blockTags = /^(P|DIV|LI|H[1-6]|PRE|BLOCKQUOTE|TR|SECTION|ARTICLE)$/;
 
+  // MediaWiki 把 alttext 统一包成 {\displaystyle ...}，脱去仅当外层大括号正好包住整个源码时。
+  function stripDisplayStyle(tex) {
+    if (!/^\{\\displaystyle\s/.test(tex)) return tex;
+    let depth = 0;
+    for (let i = 0; i < tex.length; i++) {
+      const char = tex[i];
+      if (char === '\\') i++;
+      else if (char === '{') depth++;
+      else if (char === '}') {
+        depth--;
+        if (depth === 0) return i === tex.length - 1 ? tex.slice(tex.indexOf(' ', 1) + 1, -1) : tex;
+      }
+    }
+    return tex;
+  }
+
   // 输出前统一公式分隔符；已提取的公式和代码按原文保留。
   function formatMath(text, literals = []) {
     let output = '', position = 0, literalIndex = 0, pendingBreak = false, lastLiteral = false;
@@ -237,6 +253,20 @@
       add(outer, tex, outer.matches('.katex-display, .MathJax_Display, .MathJax_SVG_Display')
         || ['true', 'block'].includes(outer.getAttribute('display'))
         || !!node.querySelector('math[display="block"]'));
+    });
+    // MediaWiki（维基百科等）：原始源码记录在 data-mw 的 extsrc 中，
+    // 其 <math> 藏在 display:none 的无障碍 span 里，通用分支复制时会被当作隐藏内容跳过。
+    document.querySelectorAll('.mwe-math-element').forEach(node => {
+      const math = node.querySelector('math');
+      let tex;
+      try {
+        tex = JSON.parse(node.getAttribute('data-mw'))?.body?.extsrc;
+      } catch { /* data-mw 缺失或损坏时退回 MathML 源码。 */ }
+      if (typeof tex !== 'string')
+        tex = stripDisplayStyle(math?.querySelector(annotation)?.textContent
+          ?? math?.getAttribute('alttext') ?? '');
+      add(node, tex, node.classList.contains('mwe-math-element-block')
+        || math?.getAttribute('display') === 'block');
     });
     // MathJax 2：源码 script 通常位于选区之外，必须从原 DOM 读取。
     document.querySelectorAll('script[type^="math/tex"]').forEach(source => {
