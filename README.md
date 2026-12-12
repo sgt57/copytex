@@ -4,8 +4,6 @@
 
 ## 安装
 
-[GitHub](https://raw.githubusercontent.com/sgt57/copytex/main/copytex.user.js)
-
 [Greasy Fork](https://greasyfork.org/zh-CN/scripts/595476-copytex)
 
 ## 使用
